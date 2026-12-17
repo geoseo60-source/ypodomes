@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Χάρτης Έργων Υποδομής Ελλάδας</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body { display: flex; height: 100vh; overflow: hidden; background: #f4f6f9; }
+    #sidebar {
+      width: 360px; background: #ffffff; border-right: 1px solid #dce1e7;
+      display: flex; flex-direction: column; z-index: 1000; box-shadow: 2px 0 8px rgba(0,0,0,0.08);
+    }
+    .header { padding: 18px 20px; background: #1e293b; color: #fff; }
+    .header h1 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+    .header p { font-size: 12px; color: #94a3b8; }
+    .controls { padding: 14px 20px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+    .controls label { display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 5px; margin-top: 10px; }
+    .controls label:first-child { margin-top: 0; }
+    select, input[type="text"] {
+      width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px;
+      font-size: 13px; background: #fff; color: #1e293b;
+    }
+    .legend { padding: 12px 20px; border-bottom: 1px solid #e2e8f0; display: flex; flex-wrap: wrap; gap: 8px; }
+    .legend-item { display: flex; align-items: center; font-size: 11px; color: #334155; background: #f1f5f9; padding: 4px 8px; border-radius: 12px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; display: inline-block; }
+    #project-list { flex: 1; overflow-y: auto; padding: 10px 20px; }
+    .project-card {
+      padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 8px;
+      cursor: pointer; transition: all 0.15s ease; background: #fff;
+    }
+    .project-card:hover { border-color: #3b82f6; background: #eff6ff; }
+    .project-card h3 { font-size: 13px; font-weight: 600; color: #0f172a; margin-bottom: 4px; }
+    .badge { display: inline-block; font-size: 10px; padding: 2px 6px; border-radius: 4px; font-weight: 600; color: #fff; margin-right: 4px; }
+    .stage-text { font-size: 11px; color: #64748b; display: block; margin-top: 4px; }
+    #map { flex: 1; height: 100%; }
+    .stats { font-size: 12px; color: #475569; padding: 8px 20px; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; font-weight: 600; }
+    @media (max-width: 768px) {
+      body { flex-direction: column; }
+      #sidebar { width: 100%; height: 45vh; }
+      #map { height: 55vh; }
+    }
+  </style>
+</head>
+<body>
+  <div id="sidebar">
+    <div class="header">
+      <h1>Έργα Υποδομής Ελλάδας</h1>
+      <p>Διαδραστικός χάρτης OpenStreetMap ανά κατηγορία & στάδιο</p>
+    </div>
+    <div class="controls">
+      <label for="search">Αναζήτηση έργου</label>
+      <input type="text" id="search" placeholder="π.χ. Μετρό, ΒΟΑΚ, Φράγμα..." />
+
+      <label for="category-filter">Κατηγορία Έργου</label>
+      <select id="category-filter">
+        <option value="ALL">Όλες οι Κατηγορίες</option>
+        <option value="Οδικά">Οδικά</option>
+        <option value="Σιδηροδρομικά / Μετρό">Σιδηροδρομικά / Μετρό</option>
+        <option value="Κτιριακά / Λιμενικά / Ανάπτυξης">Κτιριακά / Λιμενικά / Ανάπτυξης</option>
+        <option value="Υδραυλικά">Υδραυλικά</option>
+      </select>
+
+      <label for="stage-filter">Φάση / Στάδιο Ωρίμανσης</label>
+      <select id="stage-filter">
+        <option value="ALL">Όλα τα Στάδια</option>
+        <option value="1. Υπό Κατασκευή / Συμβασιοποιημένα">1. Υπό Κατασκευή / Συμβασιοποιημένα</option>
+        <option value="2. Υπό Διαγωνισμό">2. Υπό Διαγωνισμό</option>
+        <option value="3. Νέα Έργα ΠΔΕ (Ωρίμανση)">3. Νέα Έργα ΠΔΕ (Ωρίμανση)</option>
+        <option value="4. Νέα Έργα ΕΣΠΑ (Σε ωρίμανση)">4. Νέα Έργα ΕΣΠΑ (Σε ωρίμανση)</option>
+        <option value="5. Νέα Κτιριακά ΣΔΙΤ">5. Νέα Κτιριακά ΣΔΙΤ</option>
+        <option value="6. Μελέτες / Αναζήτηση Χρηματοδότησης">6. Μελέτες / Αναζήτηση Χρηματοδότησης</option>
+      </select>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><span class="dot" style="background:#ef4444;"></span>Οδικά</div>
+      <div class="legend-item"><span class="dot" style="background:#8b5cf6;"></span>Σιδηροδρομικά/Μετρό</div>
+      <div class="legend-item"><span class="dot" style="background:#f59e0b;"></span>Κτιριακά/Λιμενικά</div>
+      <div class="legend-item"><span class="dot" style="background:#0ea5e9;"></span>Υδραυλικά</div>
+    </div>
+    <div class="stats" id="stats">Εμφανίζονται 0 έργα</div>
+    <div id="project-list"></div>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const categoryColors = {
+      "Οδικά": "#ef4444",
+      "Σιδηροδρομικά / Μετρό": "#8b5cf6",
+      "Κτιριακά / Λιμενικά / Ανάπτυξης": "#f59e0b",
+      "Υδραυλικά": "#0ea5e9"
+    };
+
+    const map = L.map('map').setView([38.5, 23.8], 7);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    let allProjects = [];
+    let markersLayer = L.layerGroup().addTo(map);
+    const markerRefs = {};
+
+    function createCustomIcon(color) {
+      return L.divIcon({
+        className: 'custom-pin',
+        html: `<div style="background:${color}; width:14px; height:14px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 2px 5px rgba(0,0,0,0.4);"></div>`,
+        iconSize: [14, 14],
+        iconAnchor: [7, 7]
+      });
+    }
+
+    function render(projects) {
+      markersLayer.clearLayers();
+      const listEl = document.getElementById('project-list');
+      listEl.innerHTML = '';
+      document.getElementById('stats').textContent = `Εμφανίζονται ${projects.length} έργα`;
+
+      projects.forEach(p => {
+        const color = categoryColors[p.category] || '#3b82f6';
+        const marker = L.marker([p.lat, p.lng], { icon: createCustomIcon(color) })
+          .bindPopup(`
+            <div style="min-width:200px;">
+              <span style="background:${color}; color:#fff; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:bold;">${p.category}</span>
+              <h4 style="margin:6px 0 4px; font-size:14px; color:#0f172a;">${p.name}</h4>
+              <p style="margin:0; font-size:12px; color:#475569;"><strong>Φάση:</strong> ${p.stage}</p>
+              <p style="margin:2px 0 0; font-size:12px; color:#0284c7;"><strong>Κατάσταση:</strong> ${p.status}</p>
+            </div>
+          `);
+        markersLayer.addLayer(marker);
+        markerRefs[p.id] = marker;
+
+        const card = document.createElement('div');
+        card.className = 'project-card';
+        card.innerHTML = `
+          <h3>${p.name}</h3>
+          <span class="badge" style="background:${color};">${p.category}</span>
+          <span style="font-size:11px; color:#0284c7; font-weight:600;">${p.status}</span>
+          <span class="stage-text">${p.stage}</span>
+        `;
+        card.onclick = () => {
+          map.setView([p.lat, p.lng], 12);
+          marker.openPopup();
+        };
+        listEl.appendChild(card);
+      });
+    }
+
+    function applyFilters() {
+      const q = document.getElementById('search').value.toLowerCase().trim();
+      const cat = document.getElementById('category-filter').value;
+      const stg = document.getElementById('stage-filter').value;
+
+      const filtered = allProjects.filter(p => {
+        const matchSearch = p.name.toLowerCase().includes(q) || p.status.toLowerCase().includes(q);
+        const matchCat = cat === 'ALL' || p.category === cat;
+        const matchStg = stg === 'ALL' || p.stage === stg;
+        return matchSearch && matchCat && matchStg;
+      });
+      render(filtered);
+    }
+
+    document.getElementById('search').addEventListener('input', applyFilters);
+    document.getElementById('category-filter').addEventListener('change', applyFilters);
+    document.getElementById('stage-filter').addEventListener('change', applyFilters);
+
+    fetch('projects.json')
+      .then(res => res.json())
+      .then(data => {
+        allProjects = data;
+        render(allProjects);
+      })
+      .catch(err => {
+        console.error('Σφάλμα φόρτωσης projects.json:', err);
+        document.getElementById('stats').textContent = 'Σφάλμα: Ανοίξτε το αρχείο μέσω τοπικού server (π.χ. Live Server / python -m http.server).';
+      });
+  </script>
+</body>
+</html>
